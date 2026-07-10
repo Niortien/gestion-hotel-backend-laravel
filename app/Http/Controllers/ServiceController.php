@@ -5,12 +5,40 @@ namespace App\Http\Controllers;
 use App\Models\Service;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use OpenApi\Attributes as OA;
 
 class ServiceController extends Controller
 {
     /**
      * GET /api/services  (public)
      */
+    #[OA\Get(
+        path: '/services',
+        summary: 'Lister les services',
+        description: 'Endpoint public. Liste paginée des services additionnels avec recherche, filtres de prix et tri.',
+        tags: ['Services'],
+        parameters: [
+            new OA\Parameter(name: 'page', in: 'query', schema: new OA\Schema(type: 'integer', default: 1)),
+            new OA\Parameter(name: 'limit', in: 'query', schema: new OA\Schema(type: 'integer', default: 20, maximum: 100)),
+            new OA\Parameter(name: 'q', in: 'query', description: 'Recherche sur le nom', schema: new OA\Schema(type: 'string')),
+            new OA\Parameter(name: 'minPrice', in: 'query', schema: new OA\Schema(type: 'number')),
+            new OA\Parameter(name: 'maxPrice', in: 'query', schema: new OA\Schema(type: 'number')),
+            new OA\Parameter(name: 'sortBy', in: 'query', schema: new OA\Schema(type: 'string', enum: ['name', 'price'])),
+            new OA\Parameter(name: 'order', in: 'query', schema: new OA\Schema(type: 'string', enum: ['asc', 'desc'], default: 'asc')),
+        ],
+        responses: [
+            new OA\Response(
+                response: 200,
+                description: 'Liste paginée des services',
+                content: new OA\JsonContent(
+                    properties: [
+                        new OA\Property(property: 'data', type: 'array', items: new OA\Items(ref: '#/components/schemas/Service')),
+                        new OA\Property(property: 'meta', ref: '#/components/schemas/PaginationMeta'),
+                    ]
+                )
+            ),
+        ]
+    )]
     public function index(Request $request): JsonResponse
     {
         $page  = max(1, (int) $request->input('page', 1));
@@ -42,6 +70,18 @@ class ServiceController extends Controller
     /**
      * POST /api/services
      */
+    #[OA\Post(
+        path: '/services',
+        summary: 'Créer un service',
+        security: [['sanctum' => []]],
+        tags: ['Services'],
+        requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(ref: '#/components/schemas/ServiceInput')),
+        responses: [
+            new OA\Response(response: 201, description: 'Service créé', content: new OA\JsonContent(properties: [new OA\Property(property: 'data', ref: '#/components/schemas/Service')])),
+            new OA\Response(response: 409, description: 'Nom de service déjà utilisé', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 422, description: 'Erreur de validation'),
+        ]
+    )]
     public function store(Request $request): JsonResponse
     {
         $data = $request->validate([
@@ -67,6 +107,21 @@ class ServiceController extends Controller
     /**
      * PATCH /api/services/{id}
      */
+    #[OA\Patch(
+        path: '/services/{id}',
+        summary: 'Mettre à jour un service',
+        security: [['sanctum' => []]],
+        tags: ['Services'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid')),
+        ],
+        requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(ref: '#/components/schemas/ServiceInput')),
+        responses: [
+            new OA\Response(response: 200, description: 'Service mis à jour', content: new OA\JsonContent(properties: [new OA\Property(property: 'data', ref: '#/components/schemas/Service')])),
+            new OA\Response(response: 404, description: 'Service introuvable', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 422, description: 'Erreur de validation'),
+        ]
+    )]
     public function update(Request $request, string $id): JsonResponse
     {
         $service = Service::find($id);
@@ -89,6 +144,20 @@ class ServiceController extends Controller
     /**
      * DELETE /api/services/{id}
      */
+    #[OA\Delete(
+        path: '/services/{id}',
+        summary: 'Supprimer un service',
+        description: 'Réservé au rôle admin.',
+        security: [['sanctum' => []]],
+        tags: ['Services'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid')),
+        ],
+        responses: [
+            new OA\Response(response: 204, description: 'Service supprimé'),
+            new OA\Response(response: 404, description: 'Service introuvable', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ]
+    )]
     public function destroy(Request $request, string $id): JsonResponse
     {
         $service = Service::find($id);

@@ -1,0 +1,3543 @@
+{
+    "openapi": "3.0.0",
+    "info": {
+        "title": "Hotel PMS API",
+        "description": "API REST pour la gestion d'un hôtel : chambres, clients, réservations, services additionnels, dépenses, tableau de bord et rapports (reçus, factures, séjours).",
+        "contact": {
+            "name": "Hotel PMS",
+            "email": "contact@hotelpms.sn"
+        },
+        "version": "1.0.0"
+    },
+    "servers": [
+        {
+            "url": "/api",
+            "description": "Serveur API"
+        }
+    ],
+    "paths": {
+        "/auth/login": {
+            "post": {
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Connexion utilisateur",
+                "description": "Authentifie un utilisateur avec email/mot de passe et retourne un access token (7 jours) et un refresh token (30 jours). Les tokens précédents de l'utilisateur sont révoqués.",
+                "operationId": "8cb7742ae98d0990acb2907c4e00bf24",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "email",
+                                    "password"
+                                ],
+                                "properties": {
+                                    "email": {
+                                        "type": "string",
+                                        "format": "email",
+                                        "example": "admin@hotelpms.sn"
+                                    },
+                                    "password": {
+                                        "type": "string",
+                                        "format": "password",
+                                        "example": "secret123"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Connexion réussie",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "access_token": {
+                                            "type": "string"
+                                        },
+                                        "refresh_token": {
+                                            "type": "string"
+                                        },
+                                        "user": {
+                                            "$ref": "#/components/schemas/User"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Identifiants invalides",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Erreur de validation"
+                    }
+                }
+            }
+        },
+        "/auth/refresh": {
+            "post": {
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Rafraîchir l'access token",
+                "description": "Échange un refresh token valide contre un nouvel access token. Révoque tous les access tokens existants de l'utilisateur.",
+                "operationId": "f6c9683ed975ace7d035a09e6e2a9332",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "refresh_token"
+                                ],
+                                "properties": {
+                                    "refresh_token": {
+                                        "type": "string"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Nouveau token généré",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "access_token": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Refresh token invalide ou expiré",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Erreur de validation"
+                    }
+                }
+            }
+        },
+        "/dashboard/stats": {
+            "get": {
+                "tags": [
+                    "Dashboard"
+                ],
+                "summary": "Statistiques générales du tableau de bord",
+                "description": "Taux d'occupation, revenus du jour/semaine, arrivées/départs du jour, répartition des chambres par statut et alertes actives.",
+                "operationId": "1a1f8f2a71b3256d5aeaab2f24cb087f",
+                "responses": {
+                    "200": {
+                        "description": "Statistiques du tableau de bord",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "occupancyRate": {
+                                                    "type": "number",
+                                                    "example": 62.5
+                                                },
+                                                "todayRevenue": {
+                                                    "type": "number"
+                                                },
+                                                "weekRevenue": {
+                                                    "type": "number"
+                                                },
+                                                "todayCheckIns": {
+                                                    "type": "integer"
+                                                },
+                                                "todayCheckOuts": {
+                                                    "type": "integer"
+                                                },
+                                                "roomsByStatus": {
+                                                    "type": "object",
+                                                    "additionalProperties": {
+                                                        "type": "integer"
+                                                    }
+                                                },
+                                                "alerts": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "type": "object"
+                                                    }
+                                                }
+                                            },
+                                            "type": "object"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/dashboard/alerts": {
+            "get": {
+                "tags": [
+                    "Dashboard"
+                ],
+                "summary": "Alertes actives",
+                "description": "Check-ins/check-outs prévus aujourd’hui, chambres en nettoyage (priorité medium) et en travaux (priorité urgent).",
+                "operationId": "c3457da7afe170a838fdda2c5e797441",
+                "responses": {
+                    "200": {
+                        "description": "Liste des alertes",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object"
+                                            }
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/dashboard/events": {
+            "get": {
+                "tags": [
+                    "Dashboard"
+                ],
+                "summary": "Événements d'une journée",
+                "description": "Check-ins, check-outs et services consommés pour une date donnée (par défaut aujourd’hui).",
+                "operationId": "e94ede317ade4a0f1792f864bd561188",
+                "parameters": [
+                    {
+                        "name": "date",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Liste des événements",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object"
+                                            }
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/dashboard/revenue": {
+            "get": {
+                "tags": [
+                    "Dashboard"
+                ],
+                "summary": "Revenu quotidien sur N jours",
+                "description": "Revenu chambres + services par jour, sur une fenêtre glissante (max 30 jours).",
+                "operationId": "511dedaa78deb1b841ac0320d495a282",
+                "parameters": [
+                    {
+                        "name": "days",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "default": 7,
+                            "maximum": 30
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Revenu par jour",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "properties": {
+                                                    "date": {
+                                                        "type": "string",
+                                                        "format": "date"
+                                                    },
+                                                    "roomRevenue": {
+                                                        "type": "number"
+                                                    },
+                                                    "serviceRevenue": {
+                                                        "type": "number"
+                                                    },
+                                                    "total": {
+                                                        "type": "number"
+                                                    }
+                                                },
+                                                "type": "object"
+                                            }
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/dashboard/revenue-range": {
+            "get": {
+                "tags": [
+                    "Dashboard"
+                ],
+                "summary": "Revenu, dépenses et profit sur une période",
+                "description": "GET /api/dashboard/revenue-range?from=&to=",
+                "operationId": "49595841227d0184bf551dafd71c7402",
+                "parameters": [
+                    {
+                        "name": "from",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "to",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Revenu / dépenses / profit",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "revenue": {
+                                                    "type": "number"
+                                                },
+                                                "depenses": {
+                                                    "type": "number"
+                                                },
+                                                "profit": {
+                                                    "type": "number"
+                                                }
+                                            },
+                                            "type": "object"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Erreur de validation (dates requises)"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/dashboard/resume": {
+            "get": {
+                "tags": [
+                    "Dashboard"
+                ],
+                "summary": "Résumé d'activité sur une période",
+                "description": "Réservations par statut, événements (max 200), revenu, dépenses, bénéfice et snapshot des statuts de chambres.",
+                "operationId": "711052de3f99fe5ca36c0418e337be47",
+                "parameters": [
+                    {
+                        "name": "from",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "to",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Résumé d'activité"
+                    },
+                    "422": {
+                        "description": "Erreur de validation (dates requises)"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/dashboard/rapport-mensuel": {
+            "get": {
+                "tags": [
+                    "Dashboard"
+                ],
+                "summary": "Rapport mensuel revenu/dépenses",
+                "description": "Détail jour par jour du revenu, des dépenses et du net sur un mois complet.",
+                "operationId": "0113c6c1bf0c52c8273043747bb0c8fb",
+                "parameters": [
+                    {
+                        "name": "mois",
+                        "in": "query",
+                        "description": "Format YYYY-MM",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "example": "2026-07"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Rapport mensuel",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "mois": {
+                                                    "type": "string",
+                                                    "example": "2026-07"
+                                                },
+                                                "days": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "properties": {
+                                                            "date": {
+                                                                "type": "string",
+                                                                "format": "date"
+                                                            },
+                                                            "revenue": {
+                                                                "type": "number"
+                                                            },
+                                                            "depenses": {
+                                                                "type": "number"
+                                                            },
+                                                            "net": {
+                                                                "type": "number"
+                                                            }
+                                                        },
+                                                        "type": "object"
+                                                    }
+                                                },
+                                                "totalRevenue": {
+                                                    "type": "number"
+                                                },
+                                                "totalDepenses": {
+                                                    "type": "number"
+                                                },
+                                                "totalNet": {
+                                                    "type": "number"
+                                                }
+                                            },
+                                            "type": "object"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Format de mois invalide"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/depenses": {
+            "get": {
+                "tags": [
+                    "Depenses"
+                ],
+                "summary": "Lister les dépenses",
+                "description": "Endpoint public. Liste paginée des dépenses avec filtres, recherche et tri.",
+                "operationId": "966814fd206454d2ab3a093ab8e414f0",
+                "parameters": [
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "default": 1
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "default": 50,
+                            "maximum": 100
+                        }
+                    },
+                    {
+                        "name": "categorie",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "FOURNITURES",
+                                "ALIMENTATION",
+                                "ENTRETIEN",
+                                "SALAIRES",
+                                "SERVICES",
+                                "EQUIPEMENT",
+                                "AUTRE"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "from",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "to",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "description": "Recherche sur libellé ou note",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "sortBy",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "date",
+                                "montant",
+                                "libelle",
+                                "categorie",
+                                "createdAt"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "order",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "default": "desc",
+                            "enum": [
+                                "asc",
+                                "desc"
+                            ]
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Liste paginée des dépenses",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/Depense"
+                                            }
+                                        },
+                                        "meta": {
+                                            "$ref": "#/components/schemas/PaginationMeta"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "Depenses"
+                ],
+                "summary": "Créer une dépense",
+                "description": "POST /api/depenses  (auth required)",
+                "operationId": "f797635ecad1efa767d2961728ca3d8d",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/DepenseInput"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Dépense créée",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Depense"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Erreur de validation"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/depenses/{id}": {
+            "get": {
+                "tags": [
+                    "Depenses"
+                ],
+                "summary": "Détail d'une dépense",
+                "description": "Endpoint public.",
+                "operationId": "711cde5ffec4f6cb96b53aa144aa475f",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Dépense trouvée",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Depense"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Dépense introuvable",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "Depenses"
+                ],
+                "summary": "Supprimer une dépense",
+                "description": "Réservé au rôle admin.",
+                "operationId": "471891d629b0885e969e603fa9638f34",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Dépense supprimée"
+                    },
+                    "404": {
+                        "description": "Dépense introuvable",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            },
+            "patch": {
+                "tags": [
+                    "Depenses"
+                ],
+                "summary": "Mettre à jour une dépense",
+                "description": "PATCH /api/depenses/{id}  (auth required)",
+                "operationId": "4520e2a35dd4f8abd4431e3ad6edd2a1",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/DepenseInput"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Dépense mise à jour",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Depense"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Dépense introuvable",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Erreur de validation"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/guests": {
+            "get": {
+                "tags": [
+                    "Guests"
+                ],
+                "summary": "Lister les clients",
+                "description": "Liste paginée des clients avec recherche, filtres et tri.",
+                "operationId": "b2f3a14d342d7e3fc041b9ea82e81abf",
+                "parameters": [
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "default": 1
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "default": 20,
+                            "maximum": 100
+                        }
+                    },
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "description": "Recherche sur nom, prénom, email ou téléphone",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "hasRoom",
+                        "in": "query",
+                        "description": "Filtrer les clients occupant/non occupant une chambre",
+                        "schema": {
+                            "type": "boolean"
+                        }
+                    },
+                    {
+                        "name": "roomId",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "checkInFrom",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "checkInTo",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "include",
+                        "in": "query",
+                        "description": "Relations à inclure, ex: 'room'",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "sortBy",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "lastName",
+                                "firstName",
+                                "email",
+                                "createdAt"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "order",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "default": "asc",
+                            "enum": [
+                                "asc",
+                                "desc"
+                            ]
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Liste paginée des clients",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/Guest"
+                                            }
+                                        },
+                                        "meta": {
+                                            "$ref": "#/components/schemas/PaginationMeta"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            },
+            "post": {
+                "tags": [
+                    "Guests"
+                ],
+                "summary": "Créer un client",
+                "description": "POST /api/guests",
+                "operationId": "80e0f8af5f5ebb7a5421c503225a34c8",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/GuestInput"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Client créé",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Guest"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Email déjà utilisé",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Erreur de validation"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/guests/{id}": {
+            "get": {
+                "tags": [
+                    "Guests"
+                ],
+                "summary": "Détail d'un client",
+                "description": "Retourne un client avec sa chambre, ses statistiques de séjour et ses réservations paginées.",
+                "operationId": "68e1b94f661dc258f0bb763b924e0c78",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "rPage",
+                        "in": "query",
+                        "description": "Page des réservations",
+                        "schema": {
+                            "type": "integer",
+                            "default": 1
+                        }
+                    },
+                    {
+                        "name": "rLimit",
+                        "in": "query",
+                        "description": "Taille de page des réservations",
+                        "schema": {
+                            "type": "integer",
+                            "default": 5
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Client trouvé"
+                    },
+                    "404": {
+                        "description": "Client introuvable",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            },
+            "delete": {
+                "tags": [
+                    "Guests"
+                ],
+                "summary": "Supprimer un client",
+                "description": "Réservé au rôle admin. Détache le client de sa chambre (repassée LIBRE) et supprime ses réservations en cascade.",
+                "operationId": "9e1c80284a0ef7401e6c6023e7aa54f5",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Client supprimé"
+                    },
+                    "404": {
+                        "description": "Client introuvable",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            },
+            "patch": {
+                "tags": [
+                    "Guests"
+                ],
+                "summary": "Mettre à jour un client",
+                "description": "PATCH /api/guests/{id}",
+                "operationId": "03b4e8ad4ea3ecd4e6452dddb6c92919",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/GuestInput"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Client mis à jour",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Guest"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Client introuvable",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Erreur de validation"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/reports/receipt/{id}": {
+            "get": {
+                "tags": [
+                    "Reports"
+                ],
+                "summary": "Reçu de séjour",
+                "description": "Génère un reçu simplifié (chambre + services + total) pour une réservation.",
+                "operationId": "5a898cf99914568f414d2f23365e9e96",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Reçu généré",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "type": {
+                                                    "type": "string",
+                                                    "example": "receipt"
+                                                },
+                                                "reference": {
+                                                    "type": "string",
+                                                    "example": "REC-1a2b3c4d"
+                                                },
+                                                "guest": {
+                                                    "$ref": "#/components/schemas/Guest"
+                                                },
+                                                "room": {
+                                                    "$ref": "#/components/schemas/Room"
+                                                },
+                                                "checkIn": {
+                                                    "type": "string",
+                                                    "format": "date-time"
+                                                },
+                                                "checkOut": {
+                                                    "type": "string",
+                                                    "format": "date-time"
+                                                },
+                                                "nights": {
+                                                    "type": "integer"
+                                                },
+                                                "roomSubtotal": {
+                                                    "type": "number"
+                                                },
+                                                "services": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "properties": {
+                                                            "name": {
+                                                                "type": "string"
+                                                            },
+                                                            "quantity": {
+                                                                "type": "integer"
+                                                            },
+                                                            "unitPrice": {
+                                                                "type": "number"
+                                                            },
+                                                            "subtotal": {
+                                                                "type": "number"
+                                                            }
+                                                        },
+                                                        "type": "object"
+                                                    }
+                                                },
+                                                "servicesSubtotal": {
+                                                    "type": "number"
+                                                },
+                                                "total": {
+                                                    "type": "number"
+                                                },
+                                                "currency": {
+                                                    "type": "string"
+                                                },
+                                                "generatedAt": {
+                                                    "type": "string",
+                                                    "format": "date-time"
+                                                }
+                                            },
+                                            "type": "object"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Réservation introuvable",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/reports/invoice/{id}": {
+            "get": {
+                "tags": [
+                    "Reports"
+                ],
+                "summary": "Facture détaillée (HT/TVA/TTC)",
+                "description": "Génère une facture avec lignes détaillées (chambre + services), TVA à 18% et informations hôtel.",
+                "operationId": "7db8e3b9d79923026b18eeb653843484",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Facture générée",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "type": {
+                                                    "type": "string",
+                                                    "example": "invoice"
+                                                },
+                                                "reference": {
+                                                    "type": "string",
+                                                    "example": "INV-2026-1A2B3C4D"
+                                                },
+                                                "hotel": {
+                                                    "properties": {
+                                                        "name": {
+                                                            "type": "string"
+                                                        },
+                                                        "address": {
+                                                            "type": "string"
+                                                        },
+                                                        "phone": {
+                                                            "type": "string"
+                                                        },
+                                                        "email": {
+                                                            "type": "string"
+                                                        }
+                                                    },
+                                                    "type": "object"
+                                                },
+                                                "guest": {
+                                                    "$ref": "#/components/schemas/Guest"
+                                                },
+                                                "lines": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "properties": {
+                                                            "description": {
+                                                                "type": "string"
+                                                            },
+                                                            "qty": {
+                                                                "type": "integer"
+                                                            },
+                                                            "unitHT": {
+                                                                "type": "number"
+                                                            },
+                                                            "totalHT": {
+                                                                "type": "number"
+                                                            }
+                                                        },
+                                                        "type": "object"
+                                                    }
+                                                },
+                                                "subtotalHT": {
+                                                    "type": "number"
+                                                },
+                                                "tva": {
+                                                    "type": "number"
+                                                },
+                                                "totalTTC": {
+                                                    "type": "number"
+                                                },
+                                                "currency": {
+                                                    "type": "string"
+                                                },
+                                                "generatedAt": {
+                                                    "type": "string",
+                                                    "format": "date-time"
+                                                }
+                                            },
+                                            "type": "object"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Réservation introuvable",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/reports/stay/{id}": {
+            "get": {
+                "tags": [
+                    "Reports"
+                ],
+                "summary": "Résumé du séjour (timeline)",
+                "description": "Chronologie du séjour (check-in, services, check-out), paiements (simulés) et solde.",
+                "operationId": "cd123004fa74ab5025312873a8ca4fc7",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Résumé du séjour",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "type": {
+                                                    "type": "string",
+                                                    "example": "stay"
+                                                },
+                                                "reservation": {
+                                                    "$ref": "#/components/schemas/Reservation"
+                                                },
+                                                "timeline": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "properties": {
+                                                            "event": {
+                                                                "type": "string",
+                                                                "example": "checkin"
+                                                            },
+                                                            "date": {
+                                                                "type": "string",
+                                                                "format": "date-time"
+                                                            },
+                                                            "description": {
+                                                                "type": "string"
+                                                            }
+                                                        },
+                                                        "type": "object"
+                                                    }
+                                                },
+                                                "payments": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "properties": {
+                                                            "method": {
+                                                                "type": "string",
+                                                                "example": "cash"
+                                                            },
+                                                            "amount": {
+                                                                "type": "number"
+                                                            },
+                                                            "date": {
+                                                                "type": "string",
+                                                                "format": "date-time"
+                                                            }
+                                                        },
+                                                        "type": "object"
+                                                    }
+                                                },
+                                                "totalPaid": {
+                                                    "type": "number"
+                                                },
+                                                "balance": {
+                                                    "type": "number"
+                                                }
+                                            },
+                                            "type": "object"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Réservation introuvable",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/reservations": {
+            "get": {
+                "tags": [
+                    "Reservations"
+                ],
+                "summary": "Lister les réservations",
+                "description": "Liste paginée des réservations avec filtres, recherche, tri et inclusions.",
+                "operationId": "69fb15b9890a0559eb50e5e1777d9b64",
+                "parameters": [
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "default": 1
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "default": 20,
+                            "maximum": 100
+                        }
+                    },
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "CONFIRMEE",
+                                "CHECKIN",
+                                "CHECKOUT",
+                                "NOSHOW",
+                                "ANNULEE"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "roomId",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "guestId",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "checkInFrom",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "checkInTo",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "checkOutFrom",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "checkOutTo",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "date",
+                        "in": "query",
+                        "description": "'today' pour filtrer les arrivées du jour",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "upcoming",
+                        "in": "query",
+                        "schema": {
+                            "type": "boolean"
+                        }
+                    },
+                    {
+                        "name": "active",
+                        "in": "query",
+                        "description": "Statuts CONFIRMEE ou CHECKIN",
+                        "schema": {
+                            "type": "boolean"
+                        }
+                    },
+                    {
+                        "name": "isWalkIn",
+                        "in": "query",
+                        "schema": {
+                            "type": "boolean"
+                        }
+                    },
+                    {
+                        "name": "minAmount",
+                        "in": "query",
+                        "schema": {
+                            "type": "number"
+                        }
+                    },
+                    {
+                        "name": "maxAmount",
+                        "in": "query",
+                        "schema": {
+                            "type": "number"
+                        }
+                    },
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "description": "Recherche sur le client ou le numéro de chambre",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "include",
+                        "in": "query",
+                        "description": "Relations séparées par virgule: guest,room,services",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "sortBy",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "checkIn",
+                                "checkOut",
+                                "createdAt",
+                                "totalAmount",
+                                "status"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "order",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "default": "asc",
+                            "enum": [
+                                "asc",
+                                "desc"
+                            ]
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Liste paginée des réservations",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/Reservation"
+                                            }
+                                        },
+                                        "meta": {
+                                            "$ref": "#/components/schemas/PaginationMeta"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            },
+            "post": {
+                "tags": [
+                    "Reservations"
+                ],
+                "summary": "Créer une réservation",
+                "description": "Calcule automatiquement le check_out (pour PASSAGE) et le total_amount si absents, vérifie la disponibilité de la chambre et l'absence de chevauchement, puis attache les services demandés.",
+                "operationId": "1aabc7d432cc652e63cfc3fb514132cd",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ReservationInput"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Réservation créée",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Reservation"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Chambre indisponible, chevauchement de réservation ou erreur de validation",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/reservations/{id}": {
+            "get": {
+                "tags": [
+                    "Reservations"
+                ],
+                "summary": "Détail d'une réservation",
+                "description": "GET /api/reservations/{id}",
+                "operationId": "4472ee4ed670cd72b7969d6e32473b92",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Réservation trouvée",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Reservation"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Réservation introuvable",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            },
+            "delete": {
+                "tags": [
+                    "Reservations"
+                ],
+                "summary": "Supprimer une réservation",
+                "description": "Réservé au rôle admin.",
+                "operationId": "fa964cce3285d6c10989429c544421ca",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Réservation supprimée"
+                    },
+                    "404": {
+                        "description": "Réservation introuvable",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            },
+            "patch": {
+                "tags": [
+                    "Reservations"
+                ],
+                "summary": "Mettre à jour une réservation",
+                "description": "PATCH /api/reservations/{id}",
+                "operationId": "5dc7053c7e4f6054410396cba0700421",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ReservationUpdateInput"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Réservation mise à jour",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Reservation"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Réservation introuvable",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Erreur de validation"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/reservations/{id}/status": {
+            "patch": {
+                "tags": [
+                    "Reservations"
+                ],
+                "summary": "Changer le statut d'une réservation",
+                "description": "Met à jour le statut et synchronise la chambre associée (OCCUPEE si CHECKIN, LIBRE si CHECKOUT/NOSHOW/CONFIRMEE/ANNULEE).",
+                "operationId": "650f96c6bfc7547c32275909bbaf6e69",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ReservationStatusInput"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Statut mis à jour",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Reservation"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Réservation introuvable",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Erreur de validation"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/rooms": {
+            "get": {
+                "tags": [
+                    "Rooms"
+                ],
+                "summary": "Lister les chambres",
+                "description": "Liste paginée des chambres avec filtres, tri et inclusion optionnelle du client occupant.",
+                "operationId": "fc04f85434400dbf0e26d2ec77a5878d",
+                "parameters": [
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "default": 1
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "default": 20,
+                            "maximum": 100
+                        }
+                    },
+                    {
+                        "name": "floor",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "type",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "SINGLE",
+                                "DOUBLE",
+                                "SUITE"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "LIBRE",
+                                "OCCUPEE",
+                                "TRAVAUX",
+                                "NETTOYAGE"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "description": "Recherche sur le numéro de chambre",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "minPrice",
+                        "in": "query",
+                        "schema": {
+                            "type": "number"
+                        }
+                    },
+                    {
+                        "name": "maxPrice",
+                        "in": "query",
+                        "schema": {
+                            "type": "number"
+                        }
+                    },
+                    {
+                        "name": "guestId",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "include",
+                        "in": "query",
+                        "description": "Relations à inclure, ex: 'guest'",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "sortBy",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "floor",
+                                "number",
+                                "price",
+                                "status",
+                                "type"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "order",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "default": "asc",
+                            "enum": [
+                                "asc",
+                                "desc"
+                            ]
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Liste paginée des chambres",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/Room"
+                                            }
+                                        },
+                                        "meta": {
+                                            "$ref": "#/components/schemas/PaginationMeta"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            },
+            "post": {
+                "tags": [
+                    "Rooms"
+                ],
+                "summary": "Créer une chambre",
+                "description": "POST /api/rooms",
+                "operationId": "afb43684c849533c65e931df636b4de6",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RoomInput"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Chambre créée",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Room"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Numéro de chambre déjà utilisé",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Erreur de validation"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/rooms/{id}": {
+            "get": {
+                "tags": [
+                    "Rooms"
+                ],
+                "summary": "Détail d'une chambre",
+                "description": "Retourne une chambre avec son client occupant et ses 5 dernières réservations (avec services).",
+                "operationId": "1c71dfd30793f918f07dc95b23daefc6",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Chambre trouvée",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Room"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Chambre introuvable",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            },
+            "delete": {
+                "tags": [
+                    "Rooms"
+                ],
+                "summary": "Supprimer une chambre",
+                "description": "Réservé au rôle admin. Échoue si la chambre a des réservations associées.",
+                "operationId": "cf9104dbefd91a81bebb07cafe7e70cf",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Chambre supprimée"
+                    },
+                    "404": {
+                        "description": "Chambre introuvable",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Chambre avec réservations associées",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            },
+            "patch": {
+                "tags": [
+                    "Rooms"
+                ],
+                "summary": "Mettre à jour une chambre",
+                "description": "PATCH /api/rooms/{id}",
+                "operationId": "92d9a34e37eb60c16265a4769baccb43",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RoomUpdateInput"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Chambre mise à jour",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Room"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Chambre introuvable",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Numéro de chambre déjà utilisé",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Erreur de validation"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/rooms/{id}/status": {
+            "patch": {
+                "tags": [
+                    "Rooms"
+                ],
+                "summary": "Changer le statut d'une chambre",
+                "description": "PATCH /api/rooms/{id}/status",
+                "operationId": "3e565561f9f6ce6635a7ad81f8444ab2",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RoomStatusInput"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Statut mis à jour",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Room"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Chambre introuvable",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Erreur de validation"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/services": {
+            "get": {
+                "tags": [
+                    "Services"
+                ],
+                "summary": "Lister les services",
+                "description": "Endpoint public. Liste paginée des services additionnels avec recherche, filtres de prix et tri.",
+                "operationId": "96950feb4aaa0ea9dd7db3b3838bd669",
+                "parameters": [
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "default": 1
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "default": 20,
+                            "maximum": 100
+                        }
+                    },
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "description": "Recherche sur le nom",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "minPrice",
+                        "in": "query",
+                        "schema": {
+                            "type": "number"
+                        }
+                    },
+                    {
+                        "name": "maxPrice",
+                        "in": "query",
+                        "schema": {
+                            "type": "number"
+                        }
+                    },
+                    {
+                        "name": "sortBy",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "name",
+                                "price"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "order",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "default": "asc",
+                            "enum": [
+                                "asc",
+                                "desc"
+                            ]
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Liste paginée des services",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/Service"
+                                            }
+                                        },
+                                        "meta": {
+                                            "$ref": "#/components/schemas/PaginationMeta"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "Services"
+                ],
+                "summary": "Créer un service",
+                "description": "POST /api/services",
+                "operationId": "712dc5ef305b550f23a52b0c47606882",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ServiceInput"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Service créé",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Service"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Nom de service déjà utilisé",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Erreur de validation"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/services/{id}": {
+            "delete": {
+                "tags": [
+                    "Services"
+                ],
+                "summary": "Supprimer un service",
+                "description": "Réservé au rôle admin.",
+                "operationId": "fd9c6358cc2bcf0bbc38ddf9a6b658cf",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Service supprimé"
+                    },
+                    "404": {
+                        "description": "Service introuvable",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            },
+            "patch": {
+                "tags": [
+                    "Services"
+                ],
+                "summary": "Mettre à jour un service",
+                "description": "PATCH /api/services/{id}",
+                "operationId": "8561b2e63adb29b2705a81885572bebd",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ServiceInput"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Service mis à jour",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Service"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Service introuvable",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Erreur de validation"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        }
+    },
+    "components": {
+        "schemas": {
+            "DepenseInput": {
+                "required": [
+                    "libelle",
+                    "montant"
+                ],
+                "properties": {
+                    "libelle": {
+                        "type": "string",
+                        "example": "Achat détergents",
+                        "maxLength": 255
+                    },
+                    "montant": {
+                        "type": "number",
+                        "format": "float",
+                        "example": 15000,
+                        "minimum": 0
+                    },
+                    "categorie": {
+                        "type": "string",
+                        "enum": [
+                            "FOURNITURES",
+                            "ALIMENTATION",
+                            "ENTRETIEN",
+                            "SALAIRES",
+                            "SERVICES",
+                            "EQUIPEMENT",
+                            "AUTRE"
+                        ]
+                    },
+                    "date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "note": {
+                        "type": "string",
+                        "nullable": true
+                    }
+                },
+                "type": "object"
+            },
+            "Depense": {
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "libelle": {
+                        "type": "string",
+                        "example": "Achat détergents"
+                    },
+                    "montant": {
+                        "type": "string",
+                        "example": "15000.00"
+                    },
+                    "categorie": {
+                        "type": "string",
+                        "example": "FOURNITURES",
+                        "enum": [
+                            "FOURNITURES",
+                            "ALIMENTATION",
+                            "ENTRETIEN",
+                            "SALAIRES",
+                            "SERVICES",
+                            "EQUIPEMENT",
+                            "AUTRE"
+                        ]
+                    },
+                    "date": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "note": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "created_by": {
+                        "type": "string",
+                        "example": "admin@hotelpms.sn",
+                        "nullable": true
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "type": "object"
+            },
+            "ErrorResponse": {
+                "properties": {
+                    "statusCode": {
+                        "type": "integer",
+                        "example": 404
+                    },
+                    "message": {
+                        "type": "string",
+                        "example": "Resource not found"
+                    },
+                    "error": {
+                        "type": "string",
+                        "example": "Not Found"
+                    },
+                    "path": {
+                        "type": "string",
+                        "example": "/api/rooms/999"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "type": "object"
+            },
+            "GuestInput": {
+                "required": [
+                    "first_name",
+                    "last_name",
+                    "email"
+                ],
+                "properties": {
+                    "first_name": {
+                        "type": "string",
+                        "example": "Awa",
+                        "maxLength": 100
+                    },
+                    "last_name": {
+                        "type": "string",
+                        "example": "Diop",
+                        "maxLength": 100
+                    },
+                    "email": {
+                        "type": "string",
+                        "format": "email",
+                        "example": "awa.diop@example.com",
+                        "maxLength": 255
+                    },
+                    "phone": {
+                        "type": "string",
+                        "example": "+221771234567",
+                        "nullable": true,
+                        "maxLength": 30
+                    }
+                },
+                "type": "object"
+            },
+            "Guest": {
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "first_name": {
+                        "type": "string",
+                        "example": "Awa"
+                    },
+                    "last_name": {
+                        "type": "string",
+                        "example": "Diop"
+                    },
+                    "email": {
+                        "type": "string",
+                        "format": "email",
+                        "example": "awa.diop@example.com"
+                    },
+                    "phone": {
+                        "type": "string",
+                        "example": "+221771234567",
+                        "nullable": true
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "room": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/Room"
+                            }
+                        ],
+                        "nullable": true
+                    }
+                },
+                "type": "object"
+            },
+            "PaginationMeta": {
+                "properties": {
+                    "total": {
+                        "type": "integer",
+                        "example": 42
+                    },
+                    "page": {
+                        "type": "integer",
+                        "example": 1
+                    },
+                    "limit": {
+                        "type": "integer",
+                        "example": 20
+                    },
+                    "totalPages": {
+                        "type": "integer",
+                        "example": 3
+                    },
+                    "hasNextPage": {
+                        "type": "boolean",
+                        "example": true
+                    },
+                    "hasPreviousPage": {
+                        "type": "boolean",
+                        "example": false
+                    }
+                },
+                "type": "object"
+            },
+            "ReservationInput": {
+                "required": [
+                    "guest_id",
+                    "room_id",
+                    "check_in"
+                ],
+                "properties": {
+                    "guest_id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "room_id": {
+                        "type": "integer",
+                        "example": 1
+                    },
+                    "check_in": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "check_out": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "stay_type": {
+                        "type": "string",
+                        "example": "NUIT",
+                        "enum": [
+                            "NUIT",
+                            "PASSAGE"
+                        ]
+                    },
+                    "duration_hours": {
+                        "type": "integer",
+                        "example": 24,
+                        "nullable": true,
+                        "minimum": 1
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "CONFIRMEE",
+                            "CHECKIN",
+                            "CHECKOUT",
+                            "NOSHOW",
+                            "ANNULEE"
+                        ]
+                    },
+                    "total_amount": {
+                        "type": "number",
+                        "format": "float",
+                        "nullable": true,
+                        "minimum": 0
+                    },
+                    "currency": {
+                        "type": "string",
+                        "enum": [
+                            "EUR",
+                            "FCFA",
+                            "USD"
+                        ]
+                    },
+                    "is_walk_in": {
+                        "type": "boolean",
+                        "example": false
+                    },
+                    "services": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ReservationServiceInput"
+                        }
+                    }
+                },
+                "type": "object"
+            },
+            "Reservation": {
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "guest_id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "room_id": {
+                        "type": "integer",
+                        "example": 1
+                    },
+                    "check_in": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "check_out": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "stay_type": {
+                        "type": "string",
+                        "example": "NUIT",
+                        "enum": [
+                            "NUIT",
+                            "PASSAGE"
+                        ]
+                    },
+                    "duration_hours": {
+                        "type": "integer",
+                        "example": 24,
+                        "nullable": true
+                    },
+                    "status": {
+                        "type": "string",
+                        "example": "CONFIRMEE",
+                        "enum": [
+                            "CONFIRMEE",
+                            "CHECKIN",
+                            "CHECKOUT",
+                            "NOSHOW",
+                            "ANNULEE"
+                        ]
+                    },
+                    "total_amount": {
+                        "type": "string",
+                        "example": "25000.00"
+                    },
+                    "currency": {
+                        "type": "string",
+                        "example": "FCFA",
+                        "enum": [
+                            "EUR",
+                            "FCFA",
+                            "USD"
+                        ]
+                    },
+                    "is_walk_in": {
+                        "type": "boolean",
+                        "example": false
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "guest": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/Guest"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "room": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/Room"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "services": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Service"
+                        }
+                    }
+                },
+                "type": "object"
+            },
+            "ReservationServiceInput": {
+                "required": [
+                    "serviceId"
+                ],
+                "properties": {
+                    "serviceId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "quantity": {
+                        "type": "integer",
+                        "example": 1,
+                        "minimum": 1
+                    }
+                },
+                "type": "object"
+            },
+            "ReservationStatusInput": {
+                "required": [
+                    "status"
+                ],
+                "properties": {
+                    "status": {
+                        "type": "string",
+                        "example": "CHECKIN",
+                        "enum": [
+                            "CONFIRMEE",
+                            "CHECKIN",
+                            "CHECKOUT",
+                            "NOSHOW",
+                            "ANNULEE"
+                        ]
+                    }
+                },
+                "type": "object"
+            },
+            "ReservationUpdateInput": {
+                "properties": {
+                    "check_in": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "check_out": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "stay_type": {
+                        "type": "string",
+                        "enum": [
+                            "NUIT",
+                            "PASSAGE"
+                        ]
+                    },
+                    "duration_hours": {
+                        "type": "integer",
+                        "nullable": true,
+                        "minimum": 1
+                    },
+                    "total_amount": {
+                        "type": "number",
+                        "format": "float",
+                        "minimum": 0
+                    },
+                    "currency": {
+                        "type": "string",
+                        "enum": [
+                            "EUR",
+                            "FCFA",
+                            "USD"
+                        ]
+                    },
+                    "is_walk_in": {
+                        "type": "boolean"
+                    },
+                    "services": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ReservationServiceInput"
+                        }
+                    }
+                },
+                "type": "object"
+            },
+            "RoomInput": {
+                "required": [
+                    "number",
+                    "floor",
+                    "type",
+                    "price"
+                ],
+                "properties": {
+                    "number": {
+                        "type": "string",
+                        "example": "101",
+                        "maxLength": 20
+                    },
+                    "floor": {
+                        "type": "integer",
+                        "example": 1,
+                        "minimum": 0
+                    },
+                    "type": {
+                        "type": "string",
+                        "example": "DOUBLE",
+                        "enum": [
+                            "SINGLE",
+                            "DOUBLE",
+                            "SUITE"
+                        ]
+                    },
+                    "status": {
+                        "type": "string",
+                        "example": "LIBRE",
+                        "enum": [
+                            "LIBRE",
+                            "OCCUPEE",
+                            "TRAVAUX",
+                            "NETTOYAGE"
+                        ]
+                    },
+                    "price": {
+                        "type": "number",
+                        "format": "float",
+                        "example": 25000,
+                        "minimum": 0
+                    },
+                    "currency": {
+                        "type": "string",
+                        "example": "FCFA",
+                        "enum": [
+                            "EUR",
+                            "FCFA",
+                            "USD"
+                        ]
+                    }
+                },
+                "type": "object"
+            },
+            "Room": {
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "example": 1
+                    },
+                    "number": {
+                        "type": "string",
+                        "example": "101"
+                    },
+                    "floor": {
+                        "type": "integer",
+                        "example": 1
+                    },
+                    "type": {
+                        "type": "string",
+                        "example": "DOUBLE",
+                        "enum": [
+                            "SINGLE",
+                            "DOUBLE",
+                            "SUITE"
+                        ]
+                    },
+                    "status": {
+                        "type": "string",
+                        "example": "LIBRE",
+                        "enum": [
+                            "LIBRE",
+                            "OCCUPEE",
+                            "TRAVAUX",
+                            "NETTOYAGE"
+                        ]
+                    },
+                    "price": {
+                        "type": "string",
+                        "example": "25000.00"
+                    },
+                    "currency": {
+                        "type": "string",
+                        "example": "FCFA",
+                        "enum": [
+                            "EUR",
+                            "FCFA",
+                            "USD"
+                        ]
+                    },
+                    "guest_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "guest": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/Guest"
+                            }
+                        ],
+                        "nullable": true
+                    }
+                },
+                "type": "object"
+            },
+            "RoomStatusInput": {
+                "required": [
+                    "status"
+                ],
+                "properties": {
+                    "status": {
+                        "type": "string",
+                        "example": "NETTOYAGE",
+                        "enum": [
+                            "LIBRE",
+                            "OCCUPEE",
+                            "TRAVAUX",
+                            "NETTOYAGE"
+                        ]
+                    }
+                },
+                "type": "object"
+            },
+            "RoomUpdateInput": {
+                "properties": {
+                    "number": {
+                        "type": "string",
+                        "example": "101",
+                        "maxLength": 20
+                    },
+                    "floor": {
+                        "type": "integer",
+                        "example": 1,
+                        "minimum": 0
+                    },
+                    "type": {
+                        "type": "string",
+                        "example": "DOUBLE",
+                        "enum": [
+                            "SINGLE",
+                            "DOUBLE",
+                            "SUITE"
+                        ]
+                    },
+                    "status": {
+                        "type": "string",
+                        "example": "LIBRE",
+                        "enum": [
+                            "LIBRE",
+                            "OCCUPEE",
+                            "TRAVAUX",
+                            "NETTOYAGE"
+                        ]
+                    },
+                    "price": {
+                        "type": "number",
+                        "format": "float",
+                        "example": 25000,
+                        "minimum": 0
+                    },
+                    "currency": {
+                        "type": "string",
+                        "example": "FCFA",
+                        "enum": [
+                            "EUR",
+                            "FCFA",
+                            "USD"
+                        ]
+                    },
+                    "guest_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    }
+                },
+                "type": "object"
+            },
+            "ServiceInput": {
+                "required": [
+                    "name",
+                    "price"
+                ],
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "example": "Petit-déjeuner",
+                        "maxLength": 255
+                    },
+                    "price": {
+                        "type": "number",
+                        "format": "float",
+                        "example": 5000,
+                        "minimum": 0
+                    },
+                    "currency": {
+                        "type": "string",
+                        "example": "FCFA",
+                        "enum": [
+                            "EUR",
+                            "FCFA",
+                            "USD"
+                        ]
+                    }
+                },
+                "type": "object"
+            },
+            "Service": {
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "type": "string",
+                        "example": "Petit-déjeuner"
+                    },
+                    "price": {
+                        "type": "string",
+                        "example": "5000.00"
+                    },
+                    "currency": {
+                        "type": "string",
+                        "example": "FCFA",
+                        "enum": [
+                            "EUR",
+                            "FCFA",
+                            "USD"
+                        ]
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "pivot": {
+                        "properties": {
+                            "quantity": {
+                                "type": "integer",
+                                "example": 2
+                            },
+                            "date": {
+                                "type": "string",
+                                "format": "date-time"
+                            }
+                        },
+                        "type": "object",
+                        "nullable": true
+                    }
+                },
+                "type": "object"
+            },
+            "User": {
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "email": {
+                        "type": "string",
+                        "format": "email",
+                        "example": "admin@hotelpms.sn"
+                    },
+                    "role": {
+                        "type": "string",
+                        "example": "admin"
+                    }
+                },
+                "type": "object"
+            }
+        },
+        "securitySchemes": {
+            "sanctum": {
+                "type": "http",
+                "description": "Entrer le token sous la forme: Bearer {token}",
+                "scheme": "bearer",
+                "bearerFormat": "Sanctum"
+            }
+        }
+    },
+    "tags": [
+        {
+            "name": "Auth",
+            "description": "Authentification et gestion des tokens (Sanctum)"
+        },
+        {
+            "name": "Rooms",
+            "description": "Gestion des chambres"
+        },
+        {
+            "name": "Guests",
+            "description": "Gestion des clients"
+        },
+        {
+            "name": "Reservations",
+            "description": "Gestion des réservations"
+        },
+        {
+            "name": "Services",
+            "description": "Gestion des services additionnels (mini-bar, blanchisserie, etc.)"
+        },
+        {
+            "name": "Depenses",
+            "description": "Gestion des dépenses de l'hôtel"
+        },
+        {
+            "name": "Dashboard",
+            "description": "Statistiques et tableau de bord"
+        },
+        {
+            "name": "Reports",
+            "description": "Rapports (reçus, factures, résumés de séjour)"
+        }
+    ],
+    "security": [
+        {
+            "sanctum": []
+        }
+    ]
+}

@@ -5,12 +5,55 @@ namespace App\Http\Controllers;
 use App\Models\Reservation;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use OpenApi\Attributes as OA;
 
 class ReportController extends Controller
 {
     /**
      * GET /api/reports/receipt/{id}
      */
+    #[OA\Get(
+        path: '/reports/receipt/{id}',
+        summary: 'Reçu de séjour',
+        description: 'Génère un reçu simplifié (chambre + services + total) pour une réservation.',
+        security: [['sanctum' => []]],
+        tags: ['Reports'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid')),
+        ],
+        responses: [
+            new OA\Response(
+                response: 200,
+                description: 'Reçu généré',
+                content: new OA\JsonContent(properties: [
+                    new OA\Property(property: 'data', properties: [
+                        new OA\Property(property: 'type', type: 'string', example: 'receipt'),
+                        new OA\Property(property: 'reference', type: 'string', example: 'REC-1a2b3c4d'),
+                        new OA\Property(property: 'guest', ref: '#/components/schemas/Guest'),
+                        new OA\Property(property: 'room', ref: '#/components/schemas/Room'),
+                        new OA\Property(property: 'checkIn', type: 'string', format: 'date-time'),
+                        new OA\Property(property: 'checkOut', type: 'string', format: 'date-time'),
+                        new OA\Property(property: 'nights', type: 'integer'),
+                        new OA\Property(property: 'roomSubtotal', type: 'number'),
+                        new OA\Property(property: 'services', type: 'array', items: new OA\Items(
+                            properties: [
+                                new OA\Property(property: 'name', type: 'string'),
+                                new OA\Property(property: 'quantity', type: 'integer'),
+                                new OA\Property(property: 'unitPrice', type: 'number'),
+                                new OA\Property(property: 'subtotal', type: 'number'),
+                            ],
+                            type: 'object'
+                        )),
+                        new OA\Property(property: 'servicesSubtotal', type: 'number'),
+                        new OA\Property(property: 'total', type: 'number'),
+                        new OA\Property(property: 'currency', type: 'string'),
+                        new OA\Property(property: 'generatedAt', type: 'string', format: 'date-time'),
+                    ], type: 'object'),
+                ])
+            ),
+            new OA\Response(response: 404, description: 'Réservation introuvable', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ]
+    )]
     public function receipt(Request $request, string $id): JsonResponse
     {
         $reservation = Reservation::with(['guest', 'room', 'services'])->find($id);
@@ -66,6 +109,50 @@ class ReportController extends Controller
     /**
      * GET /api/reports/invoice/{id}
      */
+    #[OA\Get(
+        path: '/reports/invoice/{id}',
+        summary: 'Facture détaillée (HT/TVA/TTC)',
+        description: 'Génère une facture avec lignes détaillées (chambre + services), TVA à 18% et informations hôtel.',
+        security: [['sanctum' => []]],
+        tags: ['Reports'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid')),
+        ],
+        responses: [
+            new OA\Response(
+                response: 200,
+                description: 'Facture générée',
+                content: new OA\JsonContent(properties: [
+                    new OA\Property(property: 'data', properties: [
+                        new OA\Property(property: 'type', type: 'string', example: 'invoice'),
+                        new OA\Property(property: 'reference', type: 'string', example: 'INV-2026-1A2B3C4D'),
+                        new OA\Property(property: 'hotel', properties: [
+                            new OA\Property(property: 'name', type: 'string'),
+                            new OA\Property(property: 'address', type: 'string'),
+                            new OA\Property(property: 'phone', type: 'string'),
+                            new OA\Property(property: 'email', type: 'string'),
+                        ], type: 'object'),
+                        new OA\Property(property: 'guest', ref: '#/components/schemas/Guest'),
+                        new OA\Property(property: 'lines', type: 'array', items: new OA\Items(
+                            properties: [
+                                new OA\Property(property: 'description', type: 'string'),
+                                new OA\Property(property: 'qty', type: 'integer'),
+                                new OA\Property(property: 'unitHT', type: 'number'),
+                                new OA\Property(property: 'totalHT', type: 'number'),
+                            ],
+                            type: 'object'
+                        )),
+                        new OA\Property(property: 'subtotalHT', type: 'number'),
+                        new OA\Property(property: 'tva', type: 'number'),
+                        new OA\Property(property: 'totalTTC', type: 'number'),
+                        new OA\Property(property: 'currency', type: 'string'),
+                        new OA\Property(property: 'generatedAt', type: 'string', format: 'date-time'),
+                    ], type: 'object'),
+                ])
+            ),
+            new OA\Response(response: 404, description: 'Réservation introuvable', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ]
+    )]
     public function invoice(Request $request, string $id): JsonResponse
     {
         $reservation = Reservation::with(['guest', 'room', 'services'])->find($id);
@@ -143,6 +230,47 @@ class ReportController extends Controller
     /**
      * GET /api/reports/stay/{id}
      */
+    #[OA\Get(
+        path: '/reports/stay/{id}',
+        summary: "Résumé du séjour (timeline)",
+        description: "Chronologie du séjour (check-in, services, check-out), paiements (simulés) et solde.",
+        security: [['sanctum' => []]],
+        tags: ['Reports'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid')),
+        ],
+        responses: [
+            new OA\Response(
+                response: 200,
+                description: 'Résumé du séjour',
+                content: new OA\JsonContent(properties: [
+                    new OA\Property(property: 'data', properties: [
+                        new OA\Property(property: 'type', type: 'string', example: 'stay'),
+                        new OA\Property(property: 'reservation', ref: '#/components/schemas/Reservation'),
+                        new OA\Property(property: 'timeline', type: 'array', items: new OA\Items(
+                            properties: [
+                                new OA\Property(property: 'event', type: 'string', example: 'checkin'),
+                                new OA\Property(property: 'date', type: 'string', format: 'date-time'),
+                                new OA\Property(property: 'description', type: 'string'),
+                            ],
+                            type: 'object'
+                        )),
+                        new OA\Property(property: 'payments', type: 'array', items: new OA\Items(
+                            properties: [
+                                new OA\Property(property: 'method', type: 'string', example: 'cash'),
+                                new OA\Property(property: 'amount', type: 'number'),
+                                new OA\Property(property: 'date', type: 'string', format: 'date-time'),
+                            ],
+                            type: 'object'
+                        )),
+                        new OA\Property(property: 'totalPaid', type: 'number'),
+                        new OA\Property(property: 'balance', type: 'number'),
+                    ], type: 'object'),
+                ])
+            ),
+            new OA\Response(response: 404, description: 'Réservation introuvable', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ]
+    )]
     public function stay(Request $request, string $id): JsonResponse
     {
         $reservation = Reservation::with(['guest', 'room', 'services'])->find($id);

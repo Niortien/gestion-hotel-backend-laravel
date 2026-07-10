@@ -5,12 +5,41 @@ namespace App\Http\Controllers;
 use App\Models\Depense;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use OpenApi\Attributes as OA;
 
 class DepenseController extends Controller
 {
     /**
      * GET /api/depenses  (public)
      */
+    #[OA\Get(
+        path: '/depenses',
+        summary: 'Lister les dépenses',
+        description: 'Endpoint public. Liste paginée des dépenses avec filtres, recherche et tri.',
+        tags: ['Depenses'],
+        parameters: [
+            new OA\Parameter(name: 'page', in: 'query', schema: new OA\Schema(type: 'integer', default: 1)),
+            new OA\Parameter(name: 'limit', in: 'query', schema: new OA\Schema(type: 'integer', default: 50, maximum: 100)),
+            new OA\Parameter(name: 'categorie', in: 'query', schema: new OA\Schema(type: 'string', enum: ['FOURNITURES', 'ALIMENTATION', 'ENTRETIEN', 'SALAIRES', 'SERVICES', 'EQUIPEMENT', 'AUTRE'])),
+            new OA\Parameter(name: 'from', in: 'query', schema: new OA\Schema(type: 'string', format: 'date')),
+            new OA\Parameter(name: 'to', in: 'query', schema: new OA\Schema(type: 'string', format: 'date')),
+            new OA\Parameter(name: 'q', in: 'query', description: 'Recherche sur libellé ou note', schema: new OA\Schema(type: 'string')),
+            new OA\Parameter(name: 'sortBy', in: 'query', schema: new OA\Schema(type: 'string', enum: ['date', 'montant', 'libelle', 'categorie', 'createdAt'])),
+            new OA\Parameter(name: 'order', in: 'query', schema: new OA\Schema(type: 'string', enum: ['asc', 'desc'], default: 'desc')),
+        ],
+        responses: [
+            new OA\Response(
+                response: 200,
+                description: 'Liste paginée des dépenses',
+                content: new OA\JsonContent(
+                    properties: [
+                        new OA\Property(property: 'data', type: 'array', items: new OA\Items(ref: '#/components/schemas/Depense')),
+                        new OA\Property(property: 'meta', ref: '#/components/schemas/PaginationMeta'),
+                    ]
+                )
+            ),
+        ]
+    )]
     public function index(Request $request): JsonResponse
     {
         $page  = max(1, (int) $request->input('page', 1));
@@ -57,6 +86,19 @@ class DepenseController extends Controller
     /**
      * GET /api/depenses/{id}  (public)
      */
+    #[OA\Get(
+        path: '/depenses/{id}',
+        summary: "Détail d'une dépense",
+        description: 'Endpoint public.',
+        tags: ['Depenses'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid')),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Dépense trouvée', content: new OA\JsonContent(properties: [new OA\Property(property: 'data', ref: '#/components/schemas/Depense')])),
+            new OA\Response(response: 404, description: 'Dépense introuvable', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ]
+    )]
     public function show(Request $request, string $id): JsonResponse
     {
         $depense = Depense::find($id);
@@ -71,6 +113,17 @@ class DepenseController extends Controller
     /**
      * POST /api/depenses  (auth required)
      */
+    #[OA\Post(
+        path: '/depenses',
+        summary: 'Créer une dépense',
+        security: [['sanctum' => []]],
+        tags: ['Depenses'],
+        requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(ref: '#/components/schemas/DepenseInput')),
+        responses: [
+            new OA\Response(response: 201, description: 'Dépense créée', content: new OA\JsonContent(properties: [new OA\Property(property: 'data', ref: '#/components/schemas/Depense')])),
+            new OA\Response(response: 422, description: 'Erreur de validation'),
+        ]
+    )]
     public function store(Request $request): JsonResponse
     {
         $data = $request->validate([
@@ -91,6 +144,21 @@ class DepenseController extends Controller
     /**
      * PATCH /api/depenses/{id}  (auth required)
      */
+    #[OA\Patch(
+        path: '/depenses/{id}',
+        summary: 'Mettre à jour une dépense',
+        security: [['sanctum' => []]],
+        tags: ['Depenses'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid')),
+        ],
+        requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(ref: '#/components/schemas/DepenseInput')),
+        responses: [
+            new OA\Response(response: 200, description: 'Dépense mise à jour', content: new OA\JsonContent(properties: [new OA\Property(property: 'data', ref: '#/components/schemas/Depense')])),
+            new OA\Response(response: 404, description: 'Dépense introuvable', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 422, description: 'Erreur de validation'),
+        ]
+    )]
     public function update(Request $request, string $id): JsonResponse
     {
         $depense = Depense::find($id);
@@ -115,6 +183,20 @@ class DepenseController extends Controller
     /**
      * DELETE /api/depenses/{id}  (auth + admin)
      */
+    #[OA\Delete(
+        path: '/depenses/{id}',
+        summary: 'Supprimer une dépense',
+        description: 'Réservé au rôle admin.',
+        security: [['sanctum' => []]],
+        tags: ['Depenses'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid')),
+        ],
+        responses: [
+            new OA\Response(response: 204, description: 'Dépense supprimée'),
+            new OA\Response(response: 404, description: 'Dépense introuvable', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ]
+    )]
     public function destroy(Request $request, string $id): JsonResponse
     {
         $depense = Depense::find($id);

@@ -8,12 +8,47 @@ use App\Http\Requests\UpdateRoomStatusRequest;
 use App\Models\Room;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use OpenApi\Attributes as OA;
 
 class RoomController extends Controller
 {
     /**
      * GET /api/rooms
      */
+    #[OA\Get(
+        path: '/rooms',
+        summary: 'Lister les chambres',
+        description: 'Liste paginée des chambres avec filtres, tri et inclusion optionnelle du client occupant.',
+        security: [['sanctum' => []]],
+        tags: ['Rooms'],
+        parameters: [
+            new OA\Parameter(name: 'page', in: 'query', schema: new OA\Schema(type: 'integer', default: 1)),
+            new OA\Parameter(name: 'limit', in: 'query', schema: new OA\Schema(type: 'integer', default: 20, maximum: 100)),
+            new OA\Parameter(name: 'floor', in: 'query', schema: new OA\Schema(type: 'integer')),
+            new OA\Parameter(name: 'type', in: 'query', schema: new OA\Schema(type: 'string', enum: ['SINGLE', 'DOUBLE', 'SUITE'])),
+            new OA\Parameter(name: 'status', in: 'query', schema: new OA\Schema(type: 'string', enum: ['LIBRE', 'OCCUPEE', 'TRAVAUX', 'NETTOYAGE'])),
+            new OA\Parameter(name: 'q', in: 'query', description: 'Recherche sur le numéro de chambre', schema: new OA\Schema(type: 'string')),
+            new OA\Parameter(name: 'minPrice', in: 'query', schema: new OA\Schema(type: 'number')),
+            new OA\Parameter(name: 'maxPrice', in: 'query', schema: new OA\Schema(type: 'number')),
+            new OA\Parameter(name: 'guestId', in: 'query', schema: new OA\Schema(type: 'string', format: 'uuid')),
+            new OA\Parameter(name: 'include', in: 'query', description: "Relations à inclure, ex: 'guest'", schema: new OA\Schema(type: 'string')),
+            new OA\Parameter(name: 'sortBy', in: 'query', schema: new OA\Schema(type: 'string', enum: ['floor', 'number', 'price', 'status', 'type'])),
+            new OA\Parameter(name: 'order', in: 'query', schema: new OA\Schema(type: 'string', enum: ['asc', 'desc'], default: 'asc')),
+        ],
+        responses: [
+            new OA\Response(
+                response: 200,
+                description: 'Liste paginée des chambres',
+                content: new OA\JsonContent(
+                    properties: [
+                        new OA\Property(property: 'data', type: 'array', items: new OA\Items(ref: '#/components/schemas/Room')),
+                        new OA\Property(property: 'meta', ref: '#/components/schemas/PaginationMeta'),
+                    ]
+                )
+            ),
+            new OA\Response(response: 401, description: 'Non authentifié'),
+        ]
+    )]
     public function index(Request $request): JsonResponse
     {
         $page  = max(1, (int) $request->input('page', 1));
@@ -64,6 +99,20 @@ class RoomController extends Controller
     /**
      * GET /api/rooms/{id}
      */
+    #[OA\Get(
+        path: '/rooms/{id}',
+        summary: "Détail d'une chambre",
+        description: 'Retourne une chambre avec son client occupant et ses 5 dernières réservations (avec services).',
+        security: [['sanctum' => []]],
+        tags: ['Rooms'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer')),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Chambre trouvée', content: new OA\JsonContent(properties: [new OA\Property(property: 'data', ref: '#/components/schemas/Room')])),
+            new OA\Response(response: 404, description: 'Chambre introuvable', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ]
+    )]
     public function show(Request $request, int $id): JsonResponse
     {
         $room = Room::with([
@@ -83,6 +132,18 @@ class RoomController extends Controller
     /**
      * POST /api/rooms
      */
+    #[OA\Post(
+        path: '/rooms',
+        summary: 'Créer une chambre',
+        security: [['sanctum' => []]],
+        tags: ['Rooms'],
+        requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(ref: '#/components/schemas/RoomInput')),
+        responses: [
+            new OA\Response(response: 201, description: 'Chambre créée', content: new OA\JsonContent(properties: [new OA\Property(property: 'data', ref: '#/components/schemas/Room')])),
+            new OA\Response(response: 409, description: 'Numéro de chambre déjà utilisé', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 422, description: 'Erreur de validation'),
+        ]
+    )]
     public function store(CreateRoomRequest $request): JsonResponse
     {
         if (Room::where('number', $request->number)->exists()) {
@@ -102,6 +163,22 @@ class RoomController extends Controller
     /**
      * PATCH /api/rooms/{id}
      */
+    #[OA\Patch(
+        path: '/rooms/{id}',
+        summary: 'Mettre à jour une chambre',
+        security: [['sanctum' => []]],
+        tags: ['Rooms'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer')),
+        ],
+        requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(ref: '#/components/schemas/RoomUpdateInput')),
+        responses: [
+            new OA\Response(response: 200, description: 'Chambre mise à jour', content: new OA\JsonContent(properties: [new OA\Property(property: 'data', ref: '#/components/schemas/Room')])),
+            new OA\Response(response: 404, description: 'Chambre introuvable', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 409, description: 'Numéro de chambre déjà utilisé', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 422, description: 'Erreur de validation'),
+        ]
+    )]
     public function update(UpdateRoomRequest $request, int $id): JsonResponse
     {
         $room = Room::find($id);
@@ -130,6 +207,21 @@ class RoomController extends Controller
     /**
      * PATCH /api/rooms/{id}/status
      */
+    #[OA\Patch(
+        path: '/rooms/{id}/status',
+        summary: "Changer le statut d'une chambre",
+        security: [['sanctum' => []]],
+        tags: ['Rooms'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer')),
+        ],
+        requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(ref: '#/components/schemas/RoomStatusInput')),
+        responses: [
+            new OA\Response(response: 200, description: 'Statut mis à jour', content: new OA\JsonContent(properties: [new OA\Property(property: 'data', ref: '#/components/schemas/Room')])),
+            new OA\Response(response: 404, description: 'Chambre introuvable', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 422, description: 'Erreur de validation'),
+        ]
+    )]
     public function updateStatus(UpdateRoomStatusRequest $request, int $id): JsonResponse
     {
         $room = Room::find($id);
@@ -146,6 +238,21 @@ class RoomController extends Controller
     /**
      * DELETE /api/rooms/{id}
      */
+    #[OA\Delete(
+        path: '/rooms/{id}',
+        summary: 'Supprimer une chambre',
+        description: "Réservé au rôle admin. Échoue si la chambre a des réservations associées.",
+        security: [['sanctum' => []]],
+        tags: ['Rooms'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer')),
+        ],
+        responses: [
+            new OA\Response(response: 204, description: 'Chambre supprimée'),
+            new OA\Response(response: 404, description: 'Chambre introuvable', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 422, description: 'Chambre avec réservations associées', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ]
+    )]
     public function destroy(Request $request, int $id): JsonResponse
     {
         $room = Room::find($id);

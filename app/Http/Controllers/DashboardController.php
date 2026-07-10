@@ -10,12 +10,39 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use OpenApi\Attributes as OA;
 
 class DashboardController extends Controller
 {
     /**
      * GET /api/dashboard/stats
      */
+    #[OA\Get(
+        path: '/dashboard/stats',
+        summary: 'Statistiques générales du tableau de bord',
+        description: "Taux d'occupation, revenus du jour/semaine, arrivées/départs du jour, répartition des chambres par statut et alertes actives.",
+        security: [['sanctum' => []]],
+        tags: ['Dashboard'],
+        responses: [
+            new OA\Response(
+                response: 200,
+                description: 'Statistiques du tableau de bord',
+                content: new OA\JsonContent(
+                    properties: [
+                        new OA\Property(property: 'data', properties: [
+                            new OA\Property(property: 'occupancyRate', type: 'number', example: 62.5),
+                            new OA\Property(property: 'todayRevenue', type: 'number'),
+                            new OA\Property(property: 'weekRevenue', type: 'number'),
+                            new OA\Property(property: 'todayCheckIns', type: 'integer'),
+                            new OA\Property(property: 'todayCheckOuts', type: 'integer'),
+                            new OA\Property(property: 'roomsByStatus', type: 'object', additionalProperties: new OA\AdditionalProperties(type: 'integer')),
+                            new OA\Property(property: 'alerts', type: 'array', items: new OA\Items(type: 'object')),
+                        ], type: 'object'),
+                    ]
+                )
+            ),
+        ]
+    )]
     public function stats(): JsonResponse
     {
         $today     = today();
@@ -70,6 +97,20 @@ class DashboardController extends Controller
     /**
      * GET /api/dashboard/alerts
      */
+    #[OA\Get(
+        path: '/dashboard/alerts',
+        summary: 'Alertes actives',
+        description: 'Check-ins/check-outs prévus aujourd’hui, chambres en nettoyage (priorité medium) et en travaux (priorité urgent).',
+        security: [['sanctum' => []]],
+        tags: ['Dashboard'],
+        responses: [
+            new OA\Response(
+                response: 200,
+                description: 'Liste des alertes',
+                content: new OA\JsonContent(properties: [new OA\Property(property: 'data', type: 'array', items: new OA\Items(type: 'object'))])
+            ),
+        ]
+    )]
     public function alerts(): JsonResponse
     {
         return response()->json(['data' => $this->buildAlerts()]);
@@ -78,6 +119,23 @@ class DashboardController extends Controller
     /**
      * GET /api/dashboard/events?date=YYYY-MM-DD
      */
+    #[OA\Get(
+        path: '/dashboard/events',
+        summary: "Événements d'une journée",
+        description: 'Check-ins, check-outs et services consommés pour une date donnée (par défaut aujourd’hui).',
+        security: [['sanctum' => []]],
+        tags: ['Dashboard'],
+        parameters: [
+            new OA\Parameter(name: 'date', in: 'query', schema: new OA\Schema(type: 'string', format: 'date')),
+        ],
+        responses: [
+            new OA\Response(
+                response: 200,
+                description: 'Liste des événements',
+                content: new OA\JsonContent(properties: [new OA\Property(property: 'data', type: 'array', items: new OA\Items(type: 'object'))])
+            ),
+        ]
+    )]
     public function events(Request $request): JsonResponse
     {
         $date = $request->filled('date') ? Carbon::parse($request->date) : today();
@@ -138,6 +196,33 @@ class DashboardController extends Controller
     /**
      * GET /api/dashboard/revenue?days=7
      */
+    #[OA\Get(
+        path: '/dashboard/revenue',
+        summary: 'Revenu quotidien sur N jours',
+        description: 'Revenu chambres + services par jour, sur une fenêtre glissante (max 30 jours).',
+        security: [['sanctum' => []]],
+        tags: ['Dashboard'],
+        parameters: [
+            new OA\Parameter(name: 'days', in: 'query', schema: new OA\Schema(type: 'integer', default: 7, maximum: 30)),
+        ],
+        responses: [
+            new OA\Response(
+                response: 200,
+                description: 'Revenu par jour',
+                content: new OA\JsonContent(properties: [
+                    new OA\Property(property: 'data', type: 'array', items: new OA\Items(
+                        properties: [
+                            new OA\Property(property: 'date', type: 'string', format: 'date'),
+                            new OA\Property(property: 'roomRevenue', type: 'number'),
+                            new OA\Property(property: 'serviceRevenue', type: 'number'),
+                            new OA\Property(property: 'total', type: 'number'),
+                        ],
+                        type: 'object'
+                    )),
+                ])
+            ),
+        ]
+    )]
     public function revenue(Request $request): JsonResponse
     {
         $days = min(30, max(1, (int) $request->input('days', 7)));
@@ -175,6 +260,30 @@ class DashboardController extends Controller
     /**
      * GET /api/dashboard/revenue-range?from=&to=
      */
+    #[OA\Get(
+        path: '/dashboard/revenue-range',
+        summary: 'Revenu, dépenses et profit sur une période',
+        security: [['sanctum' => []]],
+        tags: ['Dashboard'],
+        parameters: [
+            new OA\Parameter(name: 'from', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date')),
+            new OA\Parameter(name: 'to', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date')),
+        ],
+        responses: [
+            new OA\Response(
+                response: 200,
+                description: 'Revenu / dépenses / profit',
+                content: new OA\JsonContent(properties: [
+                    new OA\Property(property: 'data', properties: [
+                        new OA\Property(property: 'revenue', type: 'number'),
+                        new OA\Property(property: 'depenses', type: 'number'),
+                        new OA\Property(property: 'profit', type: 'number'),
+                    ], type: 'object'),
+                ])
+            ),
+            new OA\Response(response: 422, description: 'Erreur de validation (dates requises)'),
+        ]
+    )]
     public function revenueRange(Request $request): JsonResponse
     {
         $request->validate([
@@ -206,6 +315,21 @@ class DashboardController extends Controller
     /**
      * GET /api/dashboard/resume?from=&to=
      */
+    #[OA\Get(
+        path: '/dashboard/resume',
+        summary: "Résumé d'activité sur une période",
+        description: 'Réservations par statut, événements (max 200), revenu, dépenses, bénéfice et snapshot des statuts de chambres.',
+        security: [['sanctum' => []]],
+        tags: ['Dashboard'],
+        parameters: [
+            new OA\Parameter(name: 'from', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date')),
+            new OA\Parameter(name: 'to', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date')),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Résumé d'activité"),
+            new OA\Response(response: 422, description: 'Erreur de validation (dates requises)'),
+        ]
+    )]
     public function resume(Request $request): JsonResponse
     {
         $request->validate([
@@ -263,6 +387,40 @@ class DashboardController extends Controller
     /**
      * GET /api/dashboard/rapport-mensuel?mois=YYYY-MM
      */
+    #[OA\Get(
+        path: '/dashboard/rapport-mensuel',
+        summary: 'Rapport mensuel revenu/dépenses',
+        description: 'Détail jour par jour du revenu, des dépenses et du net sur un mois complet.',
+        security: [['sanctum' => []]],
+        tags: ['Dashboard'],
+        parameters: [
+            new OA\Parameter(name: 'mois', in: 'query', required: true, description: 'Format YYYY-MM', schema: new OA\Schema(type: 'string', example: '2026-07')),
+        ],
+        responses: [
+            new OA\Response(
+                response: 200,
+                description: 'Rapport mensuel',
+                content: new OA\JsonContent(properties: [
+                    new OA\Property(property: 'data', properties: [
+                        new OA\Property(property: 'mois', type: 'string', example: '2026-07'),
+                        new OA\Property(property: 'days', type: 'array', items: new OA\Items(
+                            properties: [
+                                new OA\Property(property: 'date', type: 'string', format: 'date'),
+                                new OA\Property(property: 'revenue', type: 'number'),
+                                new OA\Property(property: 'depenses', type: 'number'),
+                                new OA\Property(property: 'net', type: 'number'),
+                            ],
+                            type: 'object'
+                        )),
+                        new OA\Property(property: 'totalRevenue', type: 'number'),
+                        new OA\Property(property: 'totalDepenses', type: 'number'),
+                        new OA\Property(property: 'totalNet', type: 'number'),
+                    ], type: 'object'),
+                ])
+            ),
+            new OA\Response(response: 422, description: 'Format de mois invalide'),
+        ]
+    )]
     public function rapportMensuel(Request $request): JsonResponse
     {
         $request->validate([

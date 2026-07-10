@@ -8,12 +8,54 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Carbon;
+use OpenApi\Attributes as OA;
 
 class ReservationController extends Controller
 {
     /**
      * GET /api/reservations
      */
+    #[OA\Get(
+        path: '/reservations',
+        summary: 'Lister les réservations',
+        description: 'Liste paginée des réservations avec filtres, recherche, tri et inclusions.',
+        security: [['sanctum' => []]],
+        tags: ['Reservations'],
+        parameters: [
+            new OA\Parameter(name: 'page', in: 'query', schema: new OA\Schema(type: 'integer', default: 1)),
+            new OA\Parameter(name: 'limit', in: 'query', schema: new OA\Schema(type: 'integer', default: 20, maximum: 100)),
+            new OA\Parameter(name: 'status', in: 'query', schema: new OA\Schema(type: 'string', enum: ['CONFIRMEE', 'CHECKIN', 'CHECKOUT', 'NOSHOW', 'ANNULEE'])),
+            new OA\Parameter(name: 'roomId', in: 'query', schema: new OA\Schema(type: 'integer')),
+            new OA\Parameter(name: 'guestId', in: 'query', schema: new OA\Schema(type: 'string', format: 'uuid')),
+            new OA\Parameter(name: 'checkInFrom', in: 'query', schema: new OA\Schema(type: 'string', format: 'date')),
+            new OA\Parameter(name: 'checkInTo', in: 'query', schema: new OA\Schema(type: 'string', format: 'date')),
+            new OA\Parameter(name: 'checkOutFrom', in: 'query', schema: new OA\Schema(type: 'string', format: 'date')),
+            new OA\Parameter(name: 'checkOutTo', in: 'query', schema: new OA\Schema(type: 'string', format: 'date')),
+            new OA\Parameter(name: 'date', in: 'query', description: "'today' pour filtrer les arrivées du jour", schema: new OA\Schema(type: 'string')),
+            new OA\Parameter(name: 'upcoming', in: 'query', schema: new OA\Schema(type: 'boolean')),
+            new OA\Parameter(name: 'active', in: 'query', description: 'Statuts CONFIRMEE ou CHECKIN', schema: new OA\Schema(type: 'boolean')),
+            new OA\Parameter(name: 'isWalkIn', in: 'query', schema: new OA\Schema(type: 'boolean')),
+            new OA\Parameter(name: 'minAmount', in: 'query', schema: new OA\Schema(type: 'number')),
+            new OA\Parameter(name: 'maxAmount', in: 'query', schema: new OA\Schema(type: 'number')),
+            new OA\Parameter(name: 'q', in: 'query', description: 'Recherche sur le client ou le numéro de chambre', schema: new OA\Schema(type: 'string')),
+            new OA\Parameter(name: 'include', in: 'query', description: "Relations séparées par virgule: guest,room,services", schema: new OA\Schema(type: 'string')),
+            new OA\Parameter(name: 'sortBy', in: 'query', schema: new OA\Schema(type: 'string', enum: ['checkIn', 'checkOut', 'createdAt', 'totalAmount', 'status'])),
+            new OA\Parameter(name: 'order', in: 'query', schema: new OA\Schema(type: 'string', enum: ['asc', 'desc'], default: 'asc')),
+        ],
+        responses: [
+            new OA\Response(
+                response: 200,
+                description: 'Liste paginée des réservations',
+                content: new OA\JsonContent(
+                    properties: [
+                        new OA\Property(property: 'data', type: 'array', items: new OA\Items(ref: '#/components/schemas/Reservation')),
+                        new OA\Property(property: 'meta', ref: '#/components/schemas/PaginationMeta'),
+                    ]
+                )
+            ),
+            new OA\Response(response: 401, description: 'Non authentifié'),
+        ]
+    )]
     public function index(Request $request): JsonResponse
     {
         $page  = max(1, (int) $request->input('page', 1));
@@ -117,6 +159,19 @@ class ReservationController extends Controller
     /**
      * GET /api/reservations/{id}
      */
+    #[OA\Get(
+        path: '/reservations/{id}',
+        summary: "Détail d'une réservation",
+        security: [['sanctum' => []]],
+        tags: ['Reservations'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid')),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Réservation trouvée', content: new OA\JsonContent(properties: [new OA\Property(property: 'data', ref: '#/components/schemas/Reservation')])),
+            new OA\Response(response: 404, description: 'Réservation introuvable', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ]
+    )]
     public function show(Request $request, string $id): JsonResponse
     {
         $reservation = Reservation::with(['guest', 'room', 'services'])->find($id);
@@ -131,6 +186,18 @@ class ReservationController extends Controller
     /**
      * POST /api/reservations
      */
+    #[OA\Post(
+        path: '/reservations',
+        summary: 'Créer une réservation',
+        description: "Calcule automatiquement le check_out (pour PASSAGE) et le total_amount si absents, vérifie la disponibilité de la chambre et l'absence de chevauchement, puis attache les services demandés.",
+        security: [['sanctum' => []]],
+        tags: ['Reservations'],
+        requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(ref: '#/components/schemas/ReservationInput')),
+        responses: [
+            new OA\Response(response: 201, description: 'Réservation créée', content: new OA\JsonContent(properties: [new OA\Property(property: 'data', ref: '#/components/schemas/Reservation')])),
+            new OA\Response(response: 422, description: 'Chambre indisponible, chevauchement de réservation ou erreur de validation', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ]
+    )]
     public function store(Request $request): JsonResponse
     {
         $data = $request->validate([
@@ -230,6 +297,21 @@ class ReservationController extends Controller
     /**
      * PATCH /api/reservations/{id}
      */
+    #[OA\Patch(
+        path: '/reservations/{id}',
+        summary: 'Mettre à jour une réservation',
+        security: [['sanctum' => []]],
+        tags: ['Reservations'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid')),
+        ],
+        requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(ref: '#/components/schemas/ReservationUpdateInput')),
+        responses: [
+            new OA\Response(response: 200, description: 'Réservation mise à jour', content: new OA\JsonContent(properties: [new OA\Property(property: 'data', ref: '#/components/schemas/Reservation')])),
+            new OA\Response(response: 404, description: 'Réservation introuvable', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 422, description: 'Erreur de validation'),
+        ]
+    )]
     public function update(Request $request, string $id): JsonResponse
     {
         $reservation = Reservation::find($id);
@@ -277,6 +359,22 @@ class ReservationController extends Controller
     /**
      * PATCH /api/reservations/{id}/status
      */
+    #[OA\Patch(
+        path: '/reservations/{id}/status',
+        summary: "Changer le statut d'une réservation",
+        description: "Met à jour le statut et synchronise la chambre associée (OCCUPEE si CHECKIN, LIBRE si CHECKOUT/NOSHOW/CONFIRMEE/ANNULEE).",
+        security: [['sanctum' => []]],
+        tags: ['Reservations'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid')),
+        ],
+        requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(ref: '#/components/schemas/ReservationStatusInput')),
+        responses: [
+            new OA\Response(response: 200, description: 'Statut mis à jour', content: new OA\JsonContent(properties: [new OA\Property(property: 'data', ref: '#/components/schemas/Reservation')])),
+            new OA\Response(response: 404, description: 'Réservation introuvable', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 422, description: 'Erreur de validation'),
+        ]
+    )]
     public function updateStatus(Request $request, string $id): JsonResponse
     {
         $data = $request->validate([
@@ -316,6 +414,20 @@ class ReservationController extends Controller
     /**
      * DELETE /api/reservations/{id}
      */
+    #[OA\Delete(
+        path: '/reservations/{id}',
+        summary: 'Supprimer une réservation',
+        description: 'Réservé au rôle admin.',
+        security: [['sanctum' => []]],
+        tags: ['Reservations'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid')),
+        ],
+        responses: [
+            new OA\Response(response: 204, description: 'Réservation supprimée'),
+            new OA\Response(response: 404, description: 'Réservation introuvable', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ]
+    )]
     public function destroy(Request $request, string $id): JsonResponse
     {
         $reservation = Reservation::find($id);

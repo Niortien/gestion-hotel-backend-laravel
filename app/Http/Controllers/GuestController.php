@@ -7,12 +7,45 @@ use App\Models\Room;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use OpenApi\Attributes as OA;
 
 class GuestController extends Controller
 {
     /**
      * GET /api/guests
      */
+    #[OA\Get(
+        path: '/guests',
+        summary: 'Lister les clients',
+        description: 'Liste paginée des clients avec recherche, filtres et tri.',
+        security: [['sanctum' => []]],
+        tags: ['Guests'],
+        parameters: [
+            new OA\Parameter(name: 'page', in: 'query', schema: new OA\Schema(type: 'integer', default: 1)),
+            new OA\Parameter(name: 'limit', in: 'query', schema: new OA\Schema(type: 'integer', default: 20, maximum: 100)),
+            new OA\Parameter(name: 'q', in: 'query', description: 'Recherche sur nom, prénom, email ou téléphone', schema: new OA\Schema(type: 'string')),
+            new OA\Parameter(name: 'hasRoom', in: 'query', description: 'Filtrer les clients occupant/non occupant une chambre', schema: new OA\Schema(type: 'boolean')),
+            new OA\Parameter(name: 'roomId', in: 'query', schema: new OA\Schema(type: 'integer')),
+            new OA\Parameter(name: 'checkInFrom', in: 'query', schema: new OA\Schema(type: 'string', format: 'date')),
+            new OA\Parameter(name: 'checkInTo', in: 'query', schema: new OA\Schema(type: 'string', format: 'date')),
+            new OA\Parameter(name: 'include', in: 'query', description: "Relations à inclure, ex: 'room'", schema: new OA\Schema(type: 'string')),
+            new OA\Parameter(name: 'sortBy', in: 'query', schema: new OA\Schema(type: 'string', enum: ['lastName', 'firstName', 'email', 'createdAt'])),
+            new OA\Parameter(name: 'order', in: 'query', schema: new OA\Schema(type: 'string', enum: ['asc', 'desc'], default: 'asc')),
+        ],
+        responses: [
+            new OA\Response(
+                response: 200,
+                description: 'Liste paginée des clients',
+                content: new OA\JsonContent(
+                    properties: [
+                        new OA\Property(property: 'data', type: 'array', items: new OA\Items(ref: '#/components/schemas/Guest')),
+                        new OA\Property(property: 'meta', ref: '#/components/schemas/PaginationMeta'),
+                    ]
+                )
+            ),
+            new OA\Response(response: 401, description: 'Non authentifié'),
+        ]
+    )]
     public function index(Request $request): JsonResponse
     {
         $page  = max(1, (int) $request->input('page', 1));
@@ -80,6 +113,22 @@ class GuestController extends Controller
     /**
      * GET /api/guests/{id}
      */
+    #[OA\Get(
+        path: '/guests/{id}',
+        summary: "Détail d'un client",
+        description: 'Retourne un client avec sa chambre, ses statistiques de séjour et ses réservations paginées.',
+        security: [['sanctum' => []]],
+        tags: ['Guests'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid')),
+            new OA\Parameter(name: 'rPage', in: 'query', description: 'Page des réservations', schema: new OA\Schema(type: 'integer', default: 1)),
+            new OA\Parameter(name: 'rLimit', in: 'query', description: 'Taille de page des réservations', schema: new OA\Schema(type: 'integer', default: 5)),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Client trouvé'),
+            new OA\Response(response: 404, description: 'Client introuvable', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ]
+    )]
     public function show(Request $request, string $id): JsonResponse
     {
         $guest = Guest::with('room')->find($id);
@@ -126,6 +175,18 @@ class GuestController extends Controller
     /**
      * POST /api/guests
      */
+    #[OA\Post(
+        path: '/guests',
+        summary: 'Créer un client',
+        security: [['sanctum' => []]],
+        tags: ['Guests'],
+        requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(ref: '#/components/schemas/GuestInput')),
+        responses: [
+            new OA\Response(response: 201, description: 'Client créé', content: new OA\JsonContent(properties: [new OA\Property(property: 'data', ref: '#/components/schemas/Guest')])),
+            new OA\Response(response: 409, description: 'Email déjà utilisé', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 422, description: 'Erreur de validation'),
+        ]
+    )]
     public function store(Request $request): JsonResponse
     {
         $data = $request->validate([
@@ -152,6 +213,21 @@ class GuestController extends Controller
     /**
      * PATCH /api/guests/{id}
      */
+    #[OA\Patch(
+        path: '/guests/{id}',
+        summary: 'Mettre à jour un client',
+        security: [['sanctum' => []]],
+        tags: ['Guests'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid')),
+        ],
+        requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(ref: '#/components/schemas/GuestInput')),
+        responses: [
+            new OA\Response(response: 200, description: 'Client mis à jour', content: new OA\JsonContent(properties: [new OA\Property(property: 'data', ref: '#/components/schemas/Guest')])),
+            new OA\Response(response: 404, description: 'Client introuvable', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 422, description: 'Erreur de validation'),
+        ]
+    )]
     public function update(Request $request, string $id): JsonResponse
     {
         $guest = Guest::find($id);
@@ -175,6 +251,20 @@ class GuestController extends Controller
     /**
      * DELETE /api/guests/{id}
      */
+    #[OA\Delete(
+        path: '/guests/{id}',
+        summary: 'Supprimer un client',
+        description: "Réservé au rôle admin. Détache le client de sa chambre (repassée LIBRE) et supprime ses réservations en cascade.",
+        security: [['sanctum' => []]],
+        tags: ['Guests'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid')),
+        ],
+        responses: [
+            new OA\Response(response: 204, description: 'Client supprimé'),
+            new OA\Response(response: 404, description: 'Client introuvable', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ]
+    )]
     public function destroy(Request $request, string $id): JsonResponse
     {
         $guest = Guest::find($id);
